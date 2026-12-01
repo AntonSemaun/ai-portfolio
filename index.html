@@ -209,7 +209,11 @@ body.viewer .slide a{pointer-events:auto;}
 .agent-sys-graph{position:absolute;z-index:1;left:492px;top:-10px;width:753px;height:696px;object-fit:contain;pointer-events:none;user-select:none}
 .slide-agent-system>.page-no{z-index:3;left:49px;bottom:20px;color:#7d7d87}
 .lang-en .agent-sys-copy{font-size:16px;line-height:1.20}
-</style></head>
+</style><style id="portfolio-motion">
+.stage .slide.motion-outgoing{display:block!important;z-index:20;pointer-events:none;will-change:transform,opacity,filter}
+.stage .slide.motion-incoming{z-index:21;will-change:transform,opacity,filter,clip-path}
+</style>
+</head>
 <body class="viewer"><nav class="portfolio-lang-toggle" aria-label="Portfolio language"><a href="./" data-lang="ru" hreflang="ru">RU</a><a href="?lang=en" data-lang="en" hreflang="en">EN</a></nav>
 <div class="wrap"><div class="stage-outer" id="out"><div class="stage" style="--scale: 1;"><section class="slide slide-1 active">
 <div class="s1-photo"><img alt="Изображение на обложке портфолио" class="cover-photo" draggable="false" src="assets/image_1066bfa36789.jpg" style=""/></div>
@@ -411,10 +415,59 @@ body.viewer .slide a{pointer-events:auto;}
       }else{v.pause();}
     }));
   }
+  const motionMode="blur";
+  let transitionCleanup=null;
   function show(i){
-    page=Math.min(slides.length-1,Math.max(0,i));
+    const target=Math.min(slides.length-1,Math.max(0,i));
+    if(target===page){syncVideo();return;}
+    if(transitionCleanup)transitionCleanup();
+    const from=slides[page], to=slides[target];
+    const dir=target>page?1:-1;
+    const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canAnimate=!reduce && !document.hidden && typeof to.animate==='function';
+    if(canAnimate)from.classList.add('motion-outgoing');
+    page=target;
     slides.forEach((el,j)=>el.classList.toggle('active',j===page));
     syncVideo();
+    if(!canAnimate)return;
+    to.classList.add('motion-incoming');
+    const animations=[];
+    let cleaned=false;
+    const finish=()=>{
+      if(cleaned)return;cleaned=true;
+      animations.forEach(a=>a.cancel());
+      from.classList.remove('motion-outgoing');
+      to.classList.remove('motion-incoming');
+      if(transitionCleanup===finish)transitionCleanup=null;
+    };
+    transitionCleanup=finish;
+    const ease='cubic-bezier(.22,.75,.22,1)';
+    try{
+      if(motionMode==='wipe'){
+        const opts={duration:620,easing:ease,fill:'both'};
+        animations.push(from.animate([
+          {transform:'translateX(0) scale(1)',filter:'brightness(1)'},
+          {transform:'translateX('+(-dir*78)+'px) scale(1.015)',filter:'brightness(.58)'}
+        ],opts));
+        animations.push(to.animate([
+          {clipPath:dir>0?'inset(0 0 0 100%)':'inset(0 100% 0 0)',transform:'translateX('+(dir*45)+'px) scale(1.035)'},
+          {clipPath:'inset(0 0 0 0)',transform:'translateX(0) scale(1)'}
+        ],opts));
+      }else{
+        const opts={duration:540,easing:ease,fill:'both'};
+        animations.push(from.animate([
+          {transform:'translateX(0) scale(1)',filter:'blur(0px)',opacity:1},
+          {transform:'translateX('+(-dir*36)+'px) scale(.99)',filter:'blur(5px)',opacity:.78,offset:.55},
+          {transform:'translateX('+(-dir*56)+'px) scale(.985)',filter:'blur(8px)',opacity:0}
+        ],opts));
+        animations.push(to.animate([
+          {transform:'translateX('+(dir*48)+'px) scale(1.025)',filter:'blur(7px)',opacity:0},
+          {transform:'translateX('+(dir*8)+'px) scale(1.004)',filter:'blur(1px)',opacity:1,offset:.76},
+          {transform:'translateX(0) scale(1)',filter:'blur(0px)',opacity:1}
+        ],opts));
+      }
+      Promise.all(animations.map(a=>a.finished)).then(finish,finish);
+    }catch(error){finish();}
   }
   function next(){show(page+1);} function prev(){show(page-1);}
   document.addEventListener('keydown',ev=>{
